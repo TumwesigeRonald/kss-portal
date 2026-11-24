@@ -60,7 +60,7 @@ let teachersList = [
 let currentUser = { username: "", role: "", name: "", studentId: null, teacherId: null };
 const oLevelSubjects = [
     "ENGLISH", "MATHEMATICS", "PHYSICS", "CHEMISTRY", "BIOLOGY", 
-    "GEOGRAPHY", "HIST & POL EDU", "AGRICULTURE", "CRE", 
+    "GEOGRAPHY", "HIST & POL EDU", "AGRICULTURE", "CRE", "IRE", 
     "FINE ART", "ICT", "ENTREPRENEURSHIP", "PHYSICAL EDUCATION", 
     "KISWAHILI", "LUGANDA"
 ];
@@ -68,7 +68,7 @@ const aLevelSubjects = [
     "GENERAL PAPER", "SUBSIDIARY MATHEMATICS", "ICT (SUBSIDIARY)", 
     "MATHEMATICS", "PHYSICS", "CHEMISTRY", "BIOLOGY", "AGRICULTURE", 
     "ECONOMICS", "ENTREPRENEURSHIP", "GEOGRAPHY", "HISTORY", 
-    "LITERATURE IN ENGLISH", "CRE", "ART", "LUGANDA"
+    "LITERATURE IN ENGLISH", "CRE", "IRE", "ART", "LUGANDA"
 ];
 const subsidiarySubjects = ["GENERAL PAPER", "SUBSIDIARY MATHEMATICS", "ICT (SUBSIDIARY)"];
 let performanceChartInstance = null;
