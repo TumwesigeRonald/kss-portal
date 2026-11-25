@@ -13,6 +13,11 @@ window.SCHOOL = {
     address: 'P.O BOX 1 NAKASONGOLA',
     phone: '',     // e.g. '0700 000000 / 0750 000000'
     idPrefix: 'KSS',
+    // Automatic promotion on the O-Level report card (S.1-S.4).
+    // A learner is decided only in `decisionTerm` (end of year) and only once
+    // enough subjects have verified marks. PROMOTED when Overall Achievement
+    // (0-3 scale) >= minOverall, otherwise REPEAT CLASS.
+    promotion: { decisionTerm: 'Term 3', minOverall: 0.5 },
     // Backend API URL. '/api' = same Vercel project as this site (deployed).
     // When the page is opened from localhost on any port other than 5000
     // (e.g. VS Code Live Server on :5500), use the local backend instead.

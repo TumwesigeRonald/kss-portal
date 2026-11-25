@@ -979,6 +979,31 @@ button.btn-neu-light-danger:active {
 .report-page-olevel .rc-footer { padding-top: 5px; }
 .report-page-olevel .rc-comment-row { padding: 4px 0 3px; }
 .report-page-olevel .rc-legal-row { margin-top: 5px; }
+
+/* ---------------------------------------------------------
+   O-LEVEL REPORT EXTRAS: +/- change, promotion row, QR verify,
+   watermark, reference line.
+   --------------------------------------------------------- */
+.report-page { position: relative; isolation: isolate; }
+.rc-watermark { position: absolute; left: 50%; top: 52%; width: 125mm; height: 125mm; transform: translate(-50%, -50%); object-fit: contain; border-radius: 50%; opacity: 0.06; z-index: -1; pointer-events: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rc-chg { font-weight: 800; font-size: 8.2px; white-space: nowrap; }
+.rc-chg-up { color: #15803d; }
+.rc-chg-down { color: #b91c1c; }
+.rc-chg-same { color: #555; }
+.rc-chg-legend { margin-top: 3px; font-size: 7.2px; color: #444; line-height: 1.3; }
+.rc-chg-legend b { font-weight: 800; }
+.rc-sign-block { display: flex; align-items: stretch; gap: 10px; }
+.rc-sign-main { flex: 1; min-width: 0; }
+.rc-qr-verify { width: 62px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; padding-bottom: 3px; }
+.rc-qr-verify svg { width: 56px; height: 56px; display: block; }
+.rc-qr-verify span { font-size: 5.6px; font-weight: 800; letter-spacing: 0.04em; color: #333; white-space: nowrap; }
+.rc-cb { display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px; border: 1.3px solid #111; border-radius: 2px; font-size: 9px; font-weight: 900; line-height: 1; flex-shrink: 0; align-self: center; }
+.rc-cb-on { background: #111; color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rc-promo-row { gap: 6px; border-bottom: none; align-items: center; }
+.rc-promo-row .rc-comment-line { flex: 0 0 90px; min-width: 70px; text-align: center; font-weight: 800; }
+.rc-promo-gap { flex: 1; }
+.rc-ref-line { margin-top: 5px; text-align: center; font-size: 6.8px; letter-spacing: 0.06em; color: #666; }
+@media print { .rc-watermark, .rc-cb-on { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 /* ---------------------------------------------------------
    A-LEVEL REPORT — layout-only spacing increase.
    With fewer columns and no page-numbering/timestamp footer

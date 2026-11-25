@@ -763,3 +763,21 @@ CREATE INDEX IF NOT EXISTS idx_scores_audit_created ON scores_audit (created_at 
 CREATE INDEX IF NOT EXISTS idx_scores_audit_record  ON scores_audit (record_key);
 CREATE INDEX IF NOT EXISTS idx_scores_audit_actor   ON scores_audit (actor_username);
 CREATE INDEX IF NOT EXISTS idx_scores_status        ON scores (class_level, subject, term, year, status);
+
+-- -------------------------------------------------------------
+-- report_verifications — one row per issued report card (student,
+-- term, year). `ref` is the random code in the card's QR code; the
+-- public verify page reads `snapshot` (headline result only).
+-- Also created lazily by routes/verify.routes.js. Idempotent.
+-- -------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS report_verifications (
+  ref         TEXT PRIMARY KEY,
+  student_id  TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  term        TEXT NOT NULL,
+  year        INTEGER NOT NULL,
+  snapshot    JSONB NOT NULL DEFAULT '{}'::jsonb,
+  issued_by   TEXT,
+  issued_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (student_id, term, year)
+);

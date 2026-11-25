@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Report Card Verification</title>
+<style>
+  :root { --navy:#0b1f4b; --blue:#1d4ed8; --green:#15803d; --red:#b91c1c; --bg:#eef2f7; --ink:#111827; --mut:#6b7280; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); min-height:100vh; display:flex; justify-content:center; padding:16px; }
+  .card { width:100%; max-width:440px; background:#fff; border-radius:16px; box-shadow:0 6px 24px rgba(11,31,75,.12); overflow:hidden; align-self:flex-start; margin-top:4vh; }
+  .head { background:var(--navy); color:#fff; text-align:center; padding:18px 16px 14px; }
+  .head img { width:56px; height:56px; border-radius:50%; object-fit:cover; border:2px solid #fff; background:#fff; }
+  .head h1 { font-size:15px; margin:8px 0 2px; letter-spacing:.04em; }
+  .head p { margin:0; font-size:11px; opacity:.8; font-style:italic; }
+  .body { padding:18px; }
+  .status { text-align:center; padding:12px; border-radius:12px; font-weight:800; font-size:15px; margin-bottom:14px; }
+  .ok { background:#dcfce7; color:var(--green); }
+  .bad { background:#fee2e2; color:var(--red); }
+  .load { background:#f3f4f6; color:var(--mut); }
+  dl { margin:0; }
+  .row { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-bottom:1px solid #eef0f3; font-size:14px; }
+  .row dt { color:var(--mut); }
+  .row dd { margin:0; font-weight:700; text-align:right; }
+  .note { margin-top:14px; font-size:11.5px; color:var(--mut); line-height:1.5; text-align:center; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head">
+    <img src="school_badge.jpg" alt="" onerror="this.style.display='none'">
+    <h1 id="school-name">REPORT CARD VERIFICATION</h1>
+    <p id="school-motto"></p>
+  </div>
+  <div class="body">
+    <div id="status" class="status load">Checking…</div>
+    <dl id="details"></dl>
+    <p class="note">This page confirms the result the school issued for this report card. A printed card is only valid with the school stamp. If anything here differs from the paper copy, contact the school office.</p>
+  </div>
+</div>
+<script src="school-config.js"></script>
+<script>
+(function () {
+  var statusEl = document.getElementById('status');
+  var details = document.getElementById('details');
+  document.getElementById('school-name').textContent = (window.SCHOOL && SCHOOL.name) || 'REPORT CARD VERIFICATION';
+  if (window.SCHOOL && SCHOOL.motto) document.getElementById('school-motto').textContent = '“' + SCHOOL.motto + '”';
+
+  function esc(v) { return String(v).replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+  function row(k, v) { return v === null || v === undefined || v === '' ? '' : '<div class="row"><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd></div>'; }
+  function fail(msg) { statusEl.className = 'status bad'; statusEl.textContent = msg; }
+
+  var ref = (new URLSearchParams(location.search).get('ref') || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{10}$/.test(ref)) return fail('✖ Invalid verification link');
+
+  var base = (window.SCHOOL && SCHOOL.backendUrl) || '/api';
+  fetch(base + '/verify/' + encodeURIComponent(ref), { cache: 'no-store' })
+    .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    .then(function (res) {
+      if (!res.ok || !res.j.valid) return fail('✖ No matching report card found');
+      var d = res.j, s = d.snapshot || {};
+      statusEl.className = 'status ok';
+      statusEl.textContent = '✔ Authentic report card';
+      var promo = s.promotion ? (s.promotion.status === 'PROMOTED' ? 'Promoted to ' + s.promotion.nextClass : 'Repeat ' + (s.promotion.nextClass || 'class')) : null;
+      details.innerHTML =
+        row('Learner', d.name) +
+        row('Student ID', d.studentId) +
+        row('Class', s.class) +
+        row('Term', d.term + ' ' + d.year) +
+        row('Average score', s.averageScore !== null && s.averageScore !== undefined ? s.averageScore.toFixed(1) + '%' : null) +
+        row('Overall achievement', s.overallScore !== null && s.overallScore !== undefined ? s.overallScore.toFixed(1) + ' — ' + (s.overallIdentifier || '') : null) +
+        row('Total points', s.totalPoints) +
+        row('Subjects graded', s.subjectsGraded) +
+        row('Year-end decision', promo) +
+        row('Issued', new Date(d.issuedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })) +
+        row('Reference', d.ref);
+    })
+    .catch(function () { fail('Could not reach the school server. Please try again.'); });
+})();
+</script>
+</body>
+</html>

@@ -23,6 +23,7 @@ const studentFinanceRoutes = require('./routes/student-finance.routes');
 const payrollRoutes = require('./routes/payroll.routes');
 const partTimePayrollRoutes = require('./routes/part-time-payroll.routes');
 const adminStaffRoutes = require('./routes/admin-staff.routes');
+const verifyRoutes = require('./routes/verify.routes');
 
 const app = express();
 
@@ -109,6 +110,9 @@ app.use('/api/upload', uploadRoutes); // <-- Mounted upload endpoint here
 app.use('/api/activity-log', activityLogRoutes);
 app.use('/api/notices', noticesRoutes);
 app.use('/api/remarks', remarksRoutes);
+// Report card QR verification: POST /issue is staff-only, GET /:ref is public
+// (parents scan the card's QR code without logging in).
+app.use('/api/verify', verifyRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/finance-auth', financeAuthRoutes);
 app.use('/api/finance', financeRoutes);

@@ -3658,6 +3658,10 @@ async function generateReportCards() {
     // letting every student's report card re-scan the entire attendanceStorage
     // object for its own rows (see buildAttendanceIndexByStudent for why).
     const attendanceIndex = buildAttendanceIndexByStudent();
+    // Report extras (O- and A-Level): last term's marks (for the +/- column) and QR
+    // verification refs. Neither can block or break report generation.
+    await loadPreviousTermMarks();
+    await loadReportVerifyRefs(classStudents, term, year);
     previewArea.innerHTML = classStudents.map(student => {
         const feeBalance = feeBalanceByStudentId.has(student.id) ? feeBalanceByStudentId.get(student.id) : null;
         return isALevel
@@ -3802,7 +3806,16 @@ function buildSubjectBars(records, isALevel) {
         </div>`;
     }).join('')}</div>`;
 }
-function buildSummarySection(student, subjectRecords, isALevel, attendanceIndex = null) {
+function buildChangeVsLastTermRow(avgScore, prevAvg) {
+    if (avgScore === null || prevAvg === null || prevAvg === undefined) {
+        return '<div class="rc-summary-row"><span>Change vs last term</span><span>&mdash;</span></div>';
+    }
+    const diff = Math.round((avgScore - prevAvg) * 10) / 10;
+    if (Math.abs(diff) < 0.05) return '<div class="rc-summary-row"><span>Change vs last term</span><span>= No change</span></div>';
+    const cls = diff > 0 ? 'rc-chg-up' : 'rc-chg-down';
+    return `<div class="rc-summary-row"><span>Change vs last term</span><span class="${cls}">${diff > 0 ? '&#9650;' : '&#9660;'} ${Math.abs(diff).toFixed(1)}%</span></div>`;
+}
+function buildSummarySection(student, subjectRecords, isALevel, attendanceIndex = null, options = {}) {
     const attendance = getAttendanceSummary(student, attendanceIndex);
     const remarkText = buildPerformanceRemark(subjectRecords, isALevel);
     // Subjects awaiting a valid mark are excluded from the average and from
@@ -3828,6 +3841,7 @@ function buildSummarySection(student, subjectRecords, isALevel, attendanceIndex 
                     <h4>Term Snapshot</h4>
                     <div class="rc-summary-row"><span>Average Score</span><span>${avgScore !== null ? (isALevel ? Math.round(avgScore) : avgScore.toFixed(1)) + '%' : 'N/A'}</span></div>
                     <div class="rc-summary-row"><span>Attendance</span><span>${attendance.total > 0 ? `${attendance.present}/${attendance.total} days (${attendance.pct}%)` : 'Not yet recorded'}</span></div>
+                    ${options.showChange ? buildChangeVsLastTermRow(avgScore, options.prevAvg) : ''}
                     <div class="rc-summary-row"><span>Best Subject</span><span>${bestSubject ? (isALevel ? formatALevelSubjectDisplayName(bestSubject.subj) : bestSubject.subj) : 'N/A'}</span></div>
                 </div>
                 <div class="rc-summary-card">
@@ -3856,12 +3870,14 @@ function buildALevelReportPage(student, term, year, nextBegins, nextEnds, editab
             <td class="rc-num">${displayOrDash(r.avgMark)}</td>
             <td class="rc-grade">${displayOrDash(r.gradeInfo.grade)}</td>
             <td class="rc-grade">${r.gradeInfo.grade === null ? '-' : `${r.gradeInfo.grade} (${r.gradeInfo.points} pt${r.gradeInfo.points === 1 ? '' : 's'})`}</td>
+            <td class="rc-num">${formatChangeCell(r.avgMark, getPreviousALevelMark(student, r.subj))}</td>
             <td class="rc-descriptor">${r.marks.remarks ? escapeHTML(r.marks.remarks) : displayOrDash(r.gradeInfo.descriptor, 'Not yet graded')}</td>
         </tr>
-    `).join('') : `<tr><td colspan="7" class="rc-empty">No scores recorded for this learner yet. Enter marks in the Scores tab and they will appear here automatically.</td></tr>`;
+    `).join('') : `<tr><td colspan="8" class="rc-empty">No scores recorded for this learner yet. Enter marks in the Scores tab and they will appear here automatically.</td></tr>`;
 
     return `
         <div class="report-page report-page-alevel">
+            <img src="school_badge.jpg" class="rc-watermark" alt="">
             <div class="rc-header-top">
                 <img src="school_badge.jpg" class="rc-logo" alt="School Badge">
                 <div class="rc-school-info">
@@ -3889,11 +3905,13 @@ function buildALevelReportPage(student, term, year, nextBegins, nextEnds, editab
                         <th>A.S</th>
                         <th>Paper Grade</th>
                         <th>Subject Grade</th>
+                        <th>+/-</th>
                         <th>Teacher's Remarks</th>
                     </tr>
                 </thead>
                 <tbody>${rows}</tbody>
             </table>
+            <div class="rc-chg-legend">CHANGE vs LAST TERM: <b class="rc-chg-up">&#9650; Improved</b> (number = marks gained) &middot; <b class="rc-chg-down">&#9660; Dropped</b> (number = marks lost) &middot; <b>=</b> Same (within 1 mark) &middot; No symbol = no mark last term</div>
             <div class="rc-overall-row">
                 <div class="rc-overall-box">
                     <span class="rc-overall-label">Total Points</span>
@@ -3907,15 +3925,20 @@ function buildALevelReportPage(student, term, year, nextBegins, nextEnds, editab
                     <tr><td>Points (Subsidiary)</td><td>1</td><td>1</td><td>1</td><td>1</td><td>0</td></tr>
                 </table>
             </div>
-            ${buildSummarySection(student, subjectRecords, true, attendanceIndex)}
+            ${buildSummarySection(student, subjectRecords, true, attendanceIndex, { showChange: true, prevAvg: getPreviousALevelAverage(student) })}
             <div class="rc-footer">
-                ${buildCommentRow("CLASS TEACHER'S COMMENT", student.id, term, year, 'classTeacherComment', editableComments)}
-                <div class="rc-comment-row">
-                    <span class="rc-sign">SIGNATURE:</span><span class="rc-sign-line"></span>
-                </div>
-                ${buildCommentRow("HEADTEACHER'S COMMENT", student.id, term, year, 'headteacherComment', editableComments)}
-                <div class="rc-comment-row">
-                    <span class="rc-sign">SIGNATURE:</span><span class="rc-sign-line"></span>
+                <div class="rc-sign-block">
+                    <div class="rc-sign-main">
+                        ${buildCommentRow("CLASS TEACHER'S COMMENT", student.id, term, year, 'classTeacherComment', editableComments)}
+                        <div class="rc-comment-row">
+                            <span class="rc-sign">SIGNATURE:</span><span class="rc-sign-line"></span>
+                        </div>
+                        ${buildCommentRow("HEADTEACHER'S COMMENT", student.id, term, year, 'headteacherComment', editableComments)}
+                        <div class="rc-comment-row">
+                            <span class="rc-sign">SIGNATURE:</span><span class="rc-sign-line"></span>
+                        </div>
+                    </div>
+                    ${buildVerifyQrHTML(reportVerifyRefs[student.id])}
                 </div>
                 <div class="rc-comment-row">
                     <span class="rc-comment-label">NEXT TERM BEGINS:</span>
@@ -3923,11 +3946,13 @@ function buildALevelReportPage(student, term, year, nextBegins, nextEnds, editab
                     <span class="rc-comment-label">ENDS ON:</span>
                     <span class="rc-comment-line">${nextEnds ? formatReportDate(nextEnds) : ''}</span>
                 </div>
+                ${buildPromotionRow(computeALevelPromotion(student, subjectRecords.length ? subjectRecords.reduce((sum, r) => sum + r.avgMark, 0) / subjectRecords.length : null, subjectRecords.length))}
                 <div class="rc-legal-row">
                     ${schoolMottoHTML('span','rc-motto')}
                     <span class="rc-print-meta">Printed on ${formatGeneratedTimestamp()} &middot; via Rontech School Suite</span>
                     <span class="rc-stamp-note">NOT VALID WITHOUT STAMP</span>
                 </div>
+                <div class="rc-ref-line">${escapeHTML(student.id)} &middot; ${escapeHTML(String(term).toUpperCase())} ${escapeHTML(String(year))}${reportVerifyRefs[student.id] ? ` &middot; REF ${reportVerifyRefs[student.id]}` : ''} &middot; ISSUED ${formatIssuedStamp()}</div>
             </div>
         </div>
     `;
@@ -3973,6 +3998,170 @@ function calculateOLevelOverallAchievement(classLevel, subjectRecords) {
     // check and being misclassified as BASIC. Rounding once here keeps every
     // consumer of this score in sync.
     return Math.round(((totalScore / denominator) * 3) * 10) / 10;
+}
+/* ---------------------------------------------------------
+   6b-ii. O-LEVEL REPORT CARD EXTRAS
+   - "+/-" change vs last term (per subject, and overall average)
+   - automatic PROMOTED TO / REPEAT CLASS decision
+   - QR verification code (see routes/verify.routes.js + verify.html)
+   Everything here is data-logic only; the grading functions
+   (calculateAOAverage / computeOLevelFinalTotal / ...) are reused
+   exactly as the card already uses them.
+   --------------------------------------------------------- */
+let reportPrevMarks = {};   // recordKey -> marks, PREVIOUS term, DOS-verified only
+let reportVerifyRefs = {};  // studentId -> verification ref for the card being rendered
+const O_LEVEL_NEXT_CLASS = { 'S.1': 'S.2', 'S.2': 'S.3', 'S.3': 'S.4', 'S.4': 'S.5' };
+
+function getPreviousTermYear(term, year) {
+    const n = parseInt(String(term).replace(/\D/g, ''), 10);
+    const y = Number(year);
+    if (n === 3) return { term: 'Term 2', year: y };
+    if (n === 2) return { term: 'Term 1', year: y };
+    return { term: 'Term 3', year: y - 1 };
+}
+async function loadPreviousTermMarks() {
+    reportPrevMarks = {};
+    const vt = getViewedTermYear();
+    const prev = getPreviousTermYear(vt.term, vt.year);
+    try {
+        const rows = await ScoresAPI.list(undefined, undefined, prev);
+        (rows || []).forEach(row => {
+            if (row.touched && row.status === 'verified') {
+                reportPrevMarks[row.recordKey] = { ao1: row.ao1, ao2: row.ao2, eot: row.eot, p1: row.p1, p2: row.p2 };
+            }
+        });
+    } catch (e) { /* no previous-term data -> the +/- cells simply stay blank */ }
+}
+function getPreviousFinal(student, subj) {
+    const vt = getViewedTermYear();
+    const prev = getPreviousTermYear(vt.term, vt.year);
+    const marks = reportPrevMarks[buildScoreRecordKey(subj, student.id, prev.term, prev.year)];
+    if (!marks) return null;
+    const faScore = (calculateAOAverage(marks.ao1, marks.ao2) / 3.0) * 20;
+    return computeOLevelFinalTotal(marks, faScore);
+}
+function getPreviousAverage(student) {
+    const finals = oLevelSubjects.map(subj => getPreviousFinal(student, subj)).filter(v => v !== null && v !== undefined);
+    return finals.length ? finals.reduce((a, b) => a + b, 0) / finals.length : null;
+}
+function getPreviousALevelMark(student, subj) {
+    const vt = getViewedTermYear();
+    const prev = getPreviousTermYear(vt.term, vt.year);
+    const marks = reportPrevMarks[buildScoreRecordKey(subj, student.id, prev.term, prev.year)];
+    return marks ? computeALevelAvgMark(marks) : null;
+}
+function getPreviousALevelAverage(student) {
+    const v = aLevelSubjects.map(subj => getPreviousALevelMark(student, subj)).filter(x => x !== null && x !== undefined);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+// A-Level year-end decision: S.5 -> S.6 when the term average mark reaches
+// SCHOOL.promotion.aLevelMinAverage (default 40) and at least 3 subjects are
+// graded. S.6 has no next class (UACE candidates), so it is never ticked.
+function computeALevelPromotion(student, avgMark, gradedCount) {
+    const cfg = (window.SCHOOL && SCHOOL.promotion) || {};
+    const decisionTerm = cfg.decisionTerm || 'Term 3';
+    const minAvg = typeof cfg.aLevelMinAverage === 'number' ? cfg.aLevelMinAverage : 40;
+    const nextClass = student.class === 'S.5' ? 'S.6' : null;
+    const decided = !!nextClass && getViewedTermYear().term === decisionTerm && gradedCount >= 3 && avgMark !== null;
+    return { decided, promoted: decided && avgMark >= minAvg, nextClass };
+}
+function buildALevelReportSnapshot(student) {
+    const recs = getALevelSubjectRecords(student);
+    if (recs.length === 0) return null;
+    const avg = recs.reduce((sum, r) => sum + r.avgMark, 0) / recs.length;
+    const totalPoints = recs.reduce((sum, r) => sum + (r.gradeInfo.points ?? 0), 0);
+    const promo = computeALevelPromotion(student, avg, recs.length);
+    return {
+        name: student.name,
+        class: student.class,
+        averageScore: Math.round(avg * 10) / 10,
+        totalPoints,
+        subjectsGraded: recs.length,
+        promotion: promo.decided ? { status: promo.promoted ? 'PROMOTED' : 'REPEAT', nextClass: promo.promoted ? promo.nextClass : student.class } : null
+    };
+}
+// "+/-" cell: ▲n gained / ▼n dropped / = within 1 mark / blank when no mark last term.
+function formatChangeCell(current, previous) {
+    if (current === null || current === undefined || previous === null || previous === undefined) return '';
+    const diff = current - previous;
+    if (Math.abs(diff) <= 1) return '<span class="rc-chg rc-chg-same">=</span>';
+    const n = Math.round(Math.abs(diff));
+    return diff > 0 ? `<span class="rc-chg rc-chg-up">&#9650;${n}</span>` : `<span class="rc-chg rc-chg-down">&#9660;${n}</span>`;
+}
+// Automatic year-end decision. Undecided (both boxes left blank) outside the
+// decision term, when there is no next class, or when too few subjects have
+// verified marks for the overall score to be meaningful.
+function computePromotion(student, overallAvg, gradedCount) {
+    const cfg = (window.SCHOOL && SCHOOL.promotion) || {};
+    const decisionTerm = cfg.decisionTerm || 'Term 3';
+    const minOverall = typeof cfg.minOverall === 'number' ? cfg.minOverall : 0.5;
+    const nextClass = O_LEVEL_NEXT_CLASS[student.class] || null;
+    const tierCount = O_LEVEL_TIER_SUBJECT_COUNTS[student.class] || 12;
+    const decided = !!nextClass && getViewedTermYear().term === decisionTerm && gradedCount >= Math.ceil(tierCount / 2);
+    return { decided, promoted: decided && overallAvg >= minOverall, nextClass };
+}
+function buildReportSnapshot(student) {
+    const recs = getOLevelSubjectRecords(student);
+    if (recs.length === 0) return null;
+    const overall = calculateOLevelOverallAchievement(student.class, recs);
+    const avg = recs.reduce((s, r) => s + r.finalTotal, 0) / recs.length;
+    const promo = computePromotion(student, overall, recs.length);
+    return {
+        name: student.name,
+        class: student.class,
+        averageScore: Math.round(avg * 10) / 10,
+        overallScore: overall,
+        overallIdentifier: getOverallIdentifier(overall),
+        subjectsGraded: recs.length,
+        promotion: promo.decided ? { status: promo.promoted ? 'PROMOTED' : 'REPEAT', nextClass: promo.promoted ? promo.nextClass : student.class } : null
+    };
+}
+// Registers every O-Level card in `students` with the server and stores the
+// returned refs. Never blocks report generation: on any failure the cards
+// simply print without a QR code.
+async function loadReportVerifyRefs(students, term, year) {
+    reportVerifyRefs = {};
+    const items = [];
+    students.forEach(st => {
+        const isA = (st.class === 'S.5' || st.class === 'S.6');
+        if (!isA && !O_LEVEL_STATUS_CLASSES.includes(st.class)) return;
+        const snapshot = isA ? buildALevelReportSnapshot(st) : buildReportSnapshot(st);
+        if (snapshot) items.push({ studentId: st.id, term, year: Number(year), snapshot });
+    });
+    if (items.length === 0 || typeof VerifyAPI === 'undefined') return;
+    try {
+        for (let i = 0; i < items.length; i += 200) {
+            const res = await VerifyAPI.issue(items.slice(i, i + 200));
+            Object.assign(reportVerifyRefs, (res && res.refs) || {});
+        }
+    } catch (e) { console.warn('Report verification codes unavailable:', (e && e.message) || e); }
+}
+function buildVerifyQrHTML(ref) {
+    if (!ref || typeof qrcode !== 'function') return '';
+    const base = (window.SCHOOL && SCHOOL.verifyUrl) || (location.origin + '/verify.html');
+    const qr = qrcode(0, 'M');
+    qr.addData(`${base}?ref=${ref}`);
+    qr.make();
+    return `<div class="rc-qr-verify">${qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true })}<span>SCAN TO VERIFY</span></div>`;
+}
+function buildPromotionRow(promo) {
+    const box = on => `<span class="rc-cb${on ? ' rc-cb-on' : ''}">${on ? '&#10003;' : ''}</span>`;
+    const nextTxt = promo.decided && promo.promoted ? promo.nextClass : '';
+    return `
+        <div class="rc-comment-row rc-promo-row">
+            ${box(promo.decided && promo.promoted)}
+            <span class="rc-comment-label">PROMOTED TO:</span>
+            <span class="rc-comment-line">${nextTxt}</span>
+            <span class="rc-promo-gap"></span>
+            ${box(promo.decided && !promo.promoted)}
+            <span class="rc-comment-label">REPEAT CLASS</span>
+        </div>`;
+}
+function formatIssuedStamp() {
+    const d = new Date();
+    const date = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
+    const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return `${date} ${time}`;
 }
 function buildOLevelReportPage(student, term, year, nextBegins, nextEnds, editableComments = true, attendanceIndex = null, feeBalance = null) {
     const subjectRecords = getOLevelSubjectRecords(student);
@@ -4030,13 +4219,15 @@ function buildOLevelReportPage(student, term, year, nextBegins, nextEnds, editab
             <td class="rc-num">${formatWholeScoreDisplay(r.marks.eot, '')}</td>
             <td class="rc-final">${r.finalTotal !== null && r.finalTotal !== undefined && r.finalTotal !== 0 ? r.finalTotal : ''}</td>
             <td class="rc-grade">${r.gradeData.grade || ''}</td>
+            <td class="rc-num">${formatChangeCell(r.finalTotal, getPreviousFinal(student, r.subj))}</td>
             <td class="rc-descriptor">${r.gradeData.grade ? getCompetencyDescriptor(r.gradeData.grade) : ''}</td>
             <td class="rc-num">${escapeHTML(r.marks.remarks || '')}</td>
         </tr>
-    `).join('') : `<tr><td colspan="10" class="rc-empty">No scores recorded for this learner yet.</td></tr>`;
+    `).join('') : `<tr><td colspan="11" class="rc-empty">No scores recorded for this learner yet.</td></tr>`;
 
     return `
         <div class="report-page report-page-olevel">
+            <img src="school_badge.jpg" class="rc-watermark" alt="">
             <div class="rc-header-top">
                 <img src="school_badge.jpg" class="rc-logo" alt="School Badge">
                 <div class="rc-school-info">
@@ -4066,12 +4257,14 @@ function buildOLevelReportPage(student, term, year, nextBegins, nextEnds, editab
                         <th>E.O.T (80)</th>
                         <th>Final (100)</th>
                         <th>Grade</th>
+                        <th>+/-</th>
                         <th>Grade Descriptor</th>
                         <th>TR's Initial</th>
                     </tr>
                 </thead>
                 <tbody>${rows}</tbody>
             </table>
+            <div class="rc-chg-legend">CHANGE vs LAST TERM: <b class="rc-chg-up">&#9650; Improved</b> (number = marks gained) &middot; <b class="rc-chg-down">&#9660; Dropped</b> (number = marks lost) &middot; <b>=</b> Same (within 1 mark) &middot; No symbol = no mark last term</div>
             <div class="rc-overall-row">
                 <div class="rc-overall-box">
                     <span class="rc-overall-label">Overall Achievement</span>
@@ -4098,15 +4291,20 @@ function buildOLevelReportPage(student, term, year, nextBegins, nextEnds, editab
                     <tr><td>E</td><td>Elementary</td></tr>
                 </table>
             </div>
-            ${buildSummarySection(student, subjectRecords, false, attendanceIndex)}
+            ${buildSummarySection(student, subjectRecords, false, attendanceIndex, { showChange: true, prevAvg: getPreviousAverage(student) })}
             <div class="rc-footer">
-                ${buildCommentRow("CLASS TEACHER'S COMMENT", student.id, term, year, 'classTeacherComment', editableComments)}
-                <div class="rc-comment-row">
-                    <span class="rc-sign">SIGNATURE:</span><span class="rc-sign-line"></span>
-                </div>
-                ${buildCommentRow("HEADTEACHER'S COMMENT", student.id, term, year, 'headteacherComment', editableComments)}
-                <div class="rc-comment-row">
-                    <span class="rc-sign">SIGNATURE:</span><span class="rc-sign-line"></span>
+                <div class="rc-sign-block">
+                    <div class="rc-sign-main">
+                        ${buildCommentRow("CLASS TEACHER'S COMMENT", student.id, term, year, 'classTeacherComment', editableComments)}
+                        <div class="rc-comment-row">
+                            <span class="rc-sign">SIGNATURE:</span><span class="rc-sign-line"></span>
+                        </div>
+                        ${buildCommentRow("HEADTEACHER'S COMMENT", student.id, term, year, 'headteacherComment', editableComments)}
+                        <div class="rc-comment-row">
+                            <span class="rc-sign">SIGNATURE:</span><span class="rc-sign-line"></span>
+                        </div>
+                    </div>
+                    ${buildVerifyQrHTML(reportVerifyRefs[student.id])}
                 </div>
                 <div class="rc-comment-row">
                     <span class="rc-comment-label">NEXT TERM BEGINS:</span>
@@ -4114,10 +4312,12 @@ function buildOLevelReportPage(student, term, year, nextBegins, nextEnds, editab
                     <span class="rc-comment-label">ENDS ON:</span>
                     <span class="rc-comment-line">${nextEnds ? formatReportDate(nextEnds) : ''}</span>
                 </div>
+                ${buildPromotionRow(computePromotion(student, overallAvg, subjectRecords.length))}
                 <div class="rc-legal-row">
                     <span>AOI &ndash; Activity of Integration &nbsp;|&nbsp; AS &ndash; Average Score &nbsp;|&nbsp; FA &ndash; Formative Assessment</span>
                     <span class="rc-stamp-note">ONLY VALID WITH A STAMP</span>
                 </div>
+                <div class="rc-ref-line">${escapeHTML(student.id)} &middot; ${escapeHTML(String(term).toUpperCase())} ${escapeHTML(String(year))}${reportVerifyRefs[student.id] ? ` &middot; REF ${reportVerifyRefs[student.id]}` : ''} &middot; ISSUED ${formatIssuedStamp()}</div>
             </div>
         </div>
     `;

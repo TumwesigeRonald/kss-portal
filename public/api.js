@@ -133,6 +133,7 @@ const ENDPOINTS = {
     NOTICES: "/notices",
 
     // --- Report card remarks (Class Teacher's / Headteacher's comments) ---
+    VERIFY_ISSUE: "/verify/issue",
     REMARKS: "/remarks",
     REMARKS_BY_STUDENT: (studentId) => `/remarks?studentId=${encodeURIComponent(studentId)}`,
 
@@ -1441,6 +1442,18 @@ const RemarksAPI = {
             method: "POST",
             body: { studentId, term, year, ...fields }
         });
+    }
+};
+
+/* ---------------------------------------------------------
+   14b. REPORT CARD VERIFICATION (QR code)
+   Staff-only: registers/refreshes a verification reference for each
+   report card so its QR code resolves on the public verify page.
+   items: [{ studentId, term, year, snapshot }] -> { refs: { id: REF } }
+   --------------------------------------------------------- */
+const VerifyAPI = {
+    async issue(items) {
+        return apiRequest(ENDPOINTS.VERIFY_ISSUE, { method: "POST", body: { items } });
     }
 };
 
