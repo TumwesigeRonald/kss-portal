@@ -634,46 +634,6 @@ function getInputValue(id, fallback = '') {
     const el = document.getElementById(id);
     return el ? el.value : fallback;
 }
-// ---------------------------------------------------------------------
-// Login notice: shown when someone clicks Login; login proceeds after
-// they press Continue. Edit the text below to change the message.
-// ---------------------------------------------------------------------
-const LOGIN_NOTICE = {
-    title: "Important Notice",
-    message: "This school management system is provided by Rontech Hub Uganda. " +
-             "Payment for the system is still outstanding. Please settle it with the " +
-             "developer to avoid interruption of service.",
-    contact: "Rontech Hub Uganda \u2022 0779206724 \u2022 tumwesigeronald4@gmail.com",
-    button: "Continue to Login"
-};
-function showLoginNotice() {
-    return new Promise((resolve) => {
-        const overlay = document.createElement('div');
-        overlay.setAttribute('role', 'dialog');
-        overlay.setAttribute('aria-modal', 'true');
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,0.7);';
-        const box = document.createElement('div');
-        box.style.cssText = 'max-width:440px;width:100%;background:#0a2318;color:#f1f5f9;border:1px solid rgba(16,185,129,0.35);border-radius:20px;padding:28px 24px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.6);font-family:inherit;';
-        const h = document.createElement('h3');
-        h.textContent = LOGIN_NOTICE.title;
-        h.style.cssText = 'margin:0 0 12px;font-size:20px;font-weight:800;color:#fbbf24;';
-        const m = document.createElement('p');
-        m.textContent = LOGIN_NOTICE.message;
-        m.style.cssText = 'margin:0 0 12px;font-size:14px;line-height:1.6;';
-        const c = document.createElement('p');
-        c.textContent = LOGIN_NOTICE.contact;
-        c.style.cssText = 'margin:0 0 20px;font-size:12px;color:#94a3b8;';
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.textContent = LOGIN_NOTICE.button;
-        b.style.cssText = 'padding:12px 24px;border:0;border-radius:14px;background:#059669;color:#fff;font-weight:700;font-size:14px;cursor:pointer;';
-        b.onclick = () => { overlay.remove(); resolve(); };
-        box.append(h, m, c, b);
-        overlay.appendChild(box);
-        document.body.appendChild(overlay);
-        b.focus();
-    });
-}
 async function handleLogin(event) {
     event.preventDefault();
     const usernameEl = document.getElementById('login-username');
@@ -694,9 +654,6 @@ async function handleLogin(event) {
 
     if (errorBox) errorBox.classList.add('hidden');
 
-    // Show the notice first; login continues once the user clicks Continue.
-    if (submitBtn) submitBtn.disabled = true;
-    await showLoginNotice();
     if (submitBtn) { submitBtn.disabled = true; submitBtn.innerText = "Signing in..."; }
 
     // AuthAPI (see api.js) tries the real Node.js backend first
