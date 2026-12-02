@@ -80,6 +80,22 @@ app.use('/api/auth/login', authLimiter);
 // password guarding sensitive data, so it deserves the same limiter.
 app.use('/api/finance-auth/verify-password', authLimiter);
 
+// --- Service suspension (non-payment lock) ---
+// Set SYSTEM_SUSPENDED=true in the hosting environment variables (and
+// redeploy) to block the whole API. Set it to false, or delete it, and
+// redeploy to restore access. No data is deleted or changed by this.
+// Optional SUSPENSION_MESSAGE overrides the default text shown to users.
+app.use('/api/', (req, res, next) => {
+  if (String(process.env.SYSTEM_SUSPENDED || '').toLowerCase() !== 'true') return next();
+  if (req.path === '/health') return next();
+  return res.status(403).json({
+    code: 'SYSTEM_SUSPENDED',
+    message: process.env.SUSPENSION_MESSAGE ||
+      'This system has been suspended due to an outstanding payment. ' +
+      'Please contact Rontech Hub Uganda on 0779206724 to restore access.'
+  });
+});
+
 // --- Root welcome route ---
 // This process is a JSON API only (the frontend is deployed separately), so
 // hitting the bare domain used to show Express's default "Cannot GET /".

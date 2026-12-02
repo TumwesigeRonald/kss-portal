@@ -289,6 +289,15 @@ async function apiRequest(path, { method = "GET", body = null, isFormData = fals
             data = await response.json().catch(() => null);
         }
 
+        if (!response.ok && data && data.code === "SYSTEM_SUSPENDED" && !window.__suspendedShown) {
+            // Service suspended by the developer: end any open session and
+            // show the reason once, then return to the login page.
+            window.__suspendedShown = true;
+            try { TokenStore.clear(); } catch (e) { /* ignore */ }
+            alert(data.message);
+            window.location.reload();
+        }
+
         if (!response.ok) {
             const message = (data && (data.message || data.error)) || `Request failed with status ${response.status}`;
             const err = new Error(message);
