@@ -96,6 +96,24 @@ app.use('/api/', (req, res, next) => {
   });
 });
 
+// --- Report card printing block (non-payment) ---
+// Set REPORT_PRINT_SUSPENDED=true in the hosting environment variables (and
+// redeploy) to stop report cards being printed. The rest of the system keeps
+// working. Set it to false / delete it and redeploy to restore printing.
+// Optional PRINT_SUSPENSION_MESSAGE overrides the default text.
+const reportPrintSuspended = () => String(process.env.REPORT_PRINT_SUSPENDED || '').toLowerCase() === 'true';
+const PRINT_BLOCK_MESSAGE = () => process.env.PRINT_SUSPENSION_MESSAGE ||
+  'Printing of report cards has been suspended due to an outstanding payment. ' +
+  'Please contact Rontech Hub Uganda on 0779206724 to restore this feature.';
+app.get('/api/print-status', (req, res) => {
+  res.json({ suspended: reportPrintSuspended(), message: reportPrintSuspended() ? PRINT_BLOCK_MESSAGE() : '' });
+});
+// Also stop issuing the QR verification codes printed on report cards.
+app.use('/api/verify/issue', (req, res, next) => {
+  if (!reportPrintSuspended()) return next();
+  return res.status(403).json({ code: 'PRINT_SUSPENDED', message: PRINT_BLOCK_MESSAGE() });
+});
+
 // --- Root welcome route ---
 // This process is a JSON API only (the frontend is deployed separately), so
 // hitting the bare domain used to show Express's default "Cannot GET /".

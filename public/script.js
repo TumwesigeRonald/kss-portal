@@ -3576,7 +3576,21 @@ function renderOwnReportModule() {
         </div>
     `;
 }
-function printOwnReportCard() {
+// Asks the server whether report card printing is currently suspended
+// (see REPORT_PRINT_SUSPENDED in kss-backend/app.js). Shows the reason and
+// returns false if so. If the server can't be reached, printing is allowed.
+async function reportPrintAllowed() {
+    try {
+        const status = await apiRequest("/print-status");
+        if (status && status.suspended) {
+            alert(status.message || "Printing of report cards has been suspended. Please contact Rontech Hub Uganda on 0779206724.");
+            return false;
+        }
+    } catch (e) { /* status unavailable — don't block */ }
+    return true;
+}
+async function printOwnReportCard() {
+    if (!(await reportPrintAllowed())) return;
     const previewArea = document.getElementById('own-report-preview');
     const printArea = document.getElementById('print-area');
     if (!previewArea || !printArea) return;
@@ -4349,6 +4363,7 @@ async function printReportCards() {
     // this MUST be awaited — printing before it resolves was grabbing whatever
     // was already in report-cards-preview (stale content, or the "Loading
     // attendance history..." placeholder), producing a blank/loading print.
+    if (!(await reportPrintAllowed())) return;
     await generateReportCards();
     const previewArea = document.getElementById('report-cards-preview');
     const printArea = document.getElementById('print-area');
