@@ -1314,7 +1314,7 @@ input, select, textarea {
        here = old 3mm/6mm print padding + the old 10mm @page margin,
        folded together now that @page margin is 0 -- same visual inset
        as before, just computed in one place instead of two.) ---- */
-    .report-page.report-page-olevel { padding: 13mm 16mm; }
+    .report-page.report-page-olevel { padding: 9mm 16mm; } /* was 13mm: room for 2-line auto comments on one page */
     .report-page-olevel .rc-table { font-size: 8.3px; }
     .report-page-olevel .rc-table th, .report-page-olevel .rc-table td { padding: 3px 4px; }
     .report-page-olevel .rc-report-title { margin: 4px 0; padding: 3px 0; }
@@ -1329,7 +1329,7 @@ input, select, textarea {
        here = old 6mm/9mm print padding + the old 10mm @page margin,
        folded together now that @page margin is 0 -- same visual inset
        as before, just computed in one place instead of two.) ---- */
-    .report-page.report-page-alevel { padding: 16mm 19mm; }
+    .report-page.report-page-alevel { padding: 13mm 19mm; } /* was 16mm: room for 2-line auto comments on one page */
     .report-page-alevel .rc-table { font-size: 10.5px; }
     .report-page-alevel .rc-table th, .report-page-alevel .rc-table td { padding: 7px 9px; }
     .report-page-alevel .rc-overall-row { margin-top: 12px; gap: 12px; }

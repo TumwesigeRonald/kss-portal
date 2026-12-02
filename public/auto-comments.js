@@ -90,6 +90,13 @@
         };
     }
 
+    // Length budgets (characters). The report card is one fixed A4 page and the
+    // comment lines share their row with the QR code, so the 
+    // comment is kept to ~2 printed lines and the headteacher's to 1.
+    // Optional sentences are dropped (lowest priority first) to stay inside.
+    var MAX_CT_O = 165, MAX_CT_A = 140;   // A-level prints in a larger font
+    var MAX_HT = 92;     // one printed line (headteacher lines are all within this)
+
     // Three levels, taken from the overall grade:
     //   strong  = A or B,  growing = C,  needs = D or E
     function level(a) { return a.band <= 1 ? 0 : a.band === 2 ? 1 : 2; }
@@ -117,29 +124,23 @@
         ];
         parts.push(pick(main[lv], seed, 'ct-main'));
 
-        // Specific subject progress
+        // Optional sentences, highest priority first: support note (very low
+        // overall only), then strong subjects. Weak/failed subjects are never named. Each is added only if it still fits.
+        var optional = [];
+        if (a.band === 4) optional.push('Close guidance and extra support are recommended.');
         if (a.strong.length && lv <= 1) {
             var sn = joinNames(a.strong.map(function (s) { return titleCase(s.name); }));
-            parts.push(pick([
+            optional.push(pick([
                 'Particularly good progress in ' + sn + '.',
                 'Doing very well in ' + sn + '.',
-                'Strongest in ' + sn + ' — keep it up.'
+                'Strongest in ' + sn + ' \u2014 keep it up.'
             ], seed, 'ct-strong'));
         }
-        if (a.weak.length) {
-            var wn = joinNames(a.weak.map(function (s) { return titleCase(s.name); }));
-            parts.push(pick([
-                'Needs extra practice in ' + wn + '.',
-                'Please give more attention to ' + wn + '.',
-                'More effort is needed in ' + wn + '.'
-            ], seed, 'ct-weak'));
-        }
-
-        // Very low overall: ask for support
-        if (a.band === 4) {
-            parts.push('Close guidance and extra support are recommended.');
-        }
-        return parts.join(' ');
+        var text = parts[0];
+        optional.forEach(function (sentence) {
+            if ((text + ' ' + sentence).length <= (a.isA ? MAX_CT_A : MAX_CT_O)) text += ' ' + sentence;
+        });
+        return text;
     }
 
     /* ---------------- Headteacher's comment ---------------- */
@@ -153,24 +154,21 @@
             ],
             [
                 'Encouraging progress this term. Maintain this momentum and aim even higher next term.',
-                'A fair performance with good potential. Keep working hard and aim for stronger results next term.',
+                'A fair performance with good potential. Aim for stronger results next term.',
                 'Steady work this term. Stay focused and aim higher next term.'
             ],
             [
-                'A fair effort, though there is room for stronger results. More consistent study habits and focus are encouraged next term.',
-                'There is room for much improvement. Greater focus and regular revision are encouraged next term.',
+                'A fair effort, but results can be stronger. More consistent study habits are encouraged.',
+                'There is room for much improvement. Greater focus and regular revision are encouraged.',
                 'Results can be better. Work harder and seek help from your teachers next term.'
             ]
         ];
         var text = pick(lines[lv], seed, 'ht-main');
         if (a.band === 4) {
             text = pick([
-                'Performance is below the expected standard. Greater effort, focus and regular revision are needed next term, with support from teachers and parents.',
-                'Results are well below expectation. Close follow-up by teachers and parents and much more effort are needed next term.'
+                'Results are well below expectation. Much more effort and close follow-up are needed.',
+                'Performance is below standard. Greater effort and regular revision are needed next term.'
             ], seed, 'ht-low');
-        }
-        if (a.band >= 3 && a.failing >= 3) {
-            text += ' Special attention is needed in the failed subjects.';
         }
         return text;
     }
@@ -179,7 +177,7 @@
         var a = analyse(input || {});
         if (!a) return { classTeacher: '', headteacher: '' };
         var p = pronouns(input.gender);
-        var name = titleCase(String(input.name || '').trim()) || 'The learner';
+        var name = titleCase(String(input.name || '').trim().split(/\s+/).slice(0, 2).join(' ')) || 'The learner';
         return { classTeacher: classTeacherComment(a, p, name), headteacher: headteacherComment(a, p) };
     }
 
