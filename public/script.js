@@ -299,13 +299,38 @@ function saveReportRemark(el) {
             .catch(() => { /* offline/unreachable — localStorage copy above still holds the latest text; will be rescued at next login */ });
     }, 800);
 }
+/* ---------------------------------------------------------
+   AUTO-GENERATED COMMENTS
+   The Class Teacher's and Headteacher's comments are written
+   automatically from the learner's term marks (see
+   auto-comments.js). A comment a teacher/headteacher has typed and
+   saved always wins; the auto text only fills in where nothing has
+   been saved, and it follows the marks, so it updates itself if
+   marks change. Nothing is written to the database until someone
+   edits the text or presses Save / Auto-generate in the profile.
+   --------------------------------------------------------- */
+function buildAutoCommentsFor(student, subjectRecords, isALevel) {
+    if (!window.AutoComments) return { classTeacherComment: '', headteacherComment: '' };
+    const { term, year } = getViewedTermYear();
+    const subjects = subjectRecords
+        .map(r => ({ name: r.subj, score: isALevel ? r.avgMark : r.finalTotal }))
+        .filter(s => s.score !== null && s.score !== undefined);
+    const out = window.AutoComments.generate({
+        id: student.id, name: student.name, gender: student.gender, isALevel, term, year, subjects
+    });
+    return { classTeacherComment: out.classTeacher, headteacherComment: out.headteacher };
+}
+// Saved comment if there is one, otherwise the auto-generated text.
+function getEffectiveRemark(studentId, term, year, field, autoText) {
+    return getReportRemark(studentId, term, year, field) || autoText || '';
+}
 // Builds one "LABEL: ______" footer row. When editable, the line is a
 // contenteditable div the admin/teacher can type straight into before
 // printing; when read-only (the Student's own report view) it's a plain
 // span, exactly as before.
-function buildCommentRow(label, studentId, term, year, field, editable) {
+function buildCommentRow(label, studentId, term, year, field, editable, autoText = '') {
     const key = getReportRemarkKey(studentId, term, year);
-    const value = getReportRemark(studentId, term, year, field);
+    const value = getEffectiveRemark(studentId, term, year, field, autoText);
     if (editable) {
         return `
                 <div class="rc-comment-row">
@@ -1994,8 +2019,11 @@ function buildModalCommentsSection(student) {
     // showing/saving against the live term regardless of what was selected.
     const { term, year } = getViewedTermYear();
     const key = getReportRemarkKey(student.id, term, year);
-    const classTeacherValue = getReportRemark(student.id, term, year, 'classTeacherComment');
-    const headteacherValue = getReportRemark(student.id, term, year, 'headteacherComment');
+    const isALevelModal = (student.class === 'S.5' || student.class === 'S.6');
+    const modalRecords = isALevelModal ? getALevelSubjectRecords(student) : getOLevelSubjectRecords(student);
+    const auto = buildAutoCommentsFor(student, modalRecords, isALevelModal);
+    const classTeacherValue = getEffectiveRemark(student.id, term, year, 'classTeacherComment', auto.classTeacherComment);
+    const headteacherValue = getEffectiveRemark(student.id, term, year, 'headteacherComment', auto.headteacherComment);
 
     const fieldHtml = (label, field, value) => editable
         ? `<div>
@@ -2011,7 +2039,10 @@ function buildModalCommentsSection(student) {
         <div>
             <div class="flex items-center justify-between mb-2">
                 <h4 class="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">Report Card Comments</h4>
-                <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">${escapeHTML(term)}, ${escapeHTML(String(year))}</span>
+                <span class="flex items-center gap-2">
+                    ${editable ? `<button type="button" onclick="regenerateAutoComments('${student.id}', this)" title="Rewrite both comments from this term's marks" class="text-[10px] font-extrabold text-blue-600 hover:text-blue-700 uppercase tracking-wider"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Auto-generate</button>` : ''}
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">${escapeHTML(term)}, ${escapeHTML(String(year))}</span>
+                </span>
             </div>
             <div class="space-y-3">
                 ${fieldHtml("Class Teacher's Comment", 'classTeacherComment', classTeacherValue)}
@@ -2072,6 +2103,30 @@ function buildModalSaveSection(student) {
                 <i class="fa-solid fa-floppy-disk mr-1.5"></i>Save
             </button>
         </div>`;
+}
+// Rewrites both comment boxes from the learner's current marks and
+// attendance, replacing whatever is in them, then saves through the same
+// path as the Save button so the report card shows exactly this text.
+async function regenerateAutoComments(studentId, buttonEl) {
+    if (!getPermissions(currentUser.role).canViewAllReports) return; // RBAC guard
+    const student = studentsList.find(s => s.id === studentId);
+    if (!student) return;
+    const isALevel = (student.class === 'S.5' || student.class === 'S.6');
+    const records = isALevel ? getALevelSubjectRecords(student) : getOLevelSubjectRecords(student);
+    const auto = buildAutoCommentsFor(student, records, isALevel);
+    if (!auto.classTeacherComment && !auto.headteacherComment) {
+        showToast('No verified marks yet for this term, so there is nothing to base a comment on.', 'error', 5000);
+        return;
+    }
+    const { term, year } = getViewedTermYear();
+    const key = getReportRemarkKey(studentId, term, year);
+    const container = buttonEl ? buttonEl.closest('#student-profile-body, #own-dashboard-summary-body') : document;
+    const ctEl = container && container.querySelector(`textarea[data-remark-key="${key}"][data-remark-field="classTeacherComment"]`);
+    const htEl = container && container.querySelector(`textarea[data-remark-key="${key}"][data-remark-field="headteacherComment"]`);
+    if (ctEl) ctEl.value = auto.classTeacherComment;
+    if (htEl) htEl.value = auto.headteacherComment;
+    const saveBtn = container && container.querySelector('button[onclick^="saveModalRemarksNow"]');
+    await saveModalRemarksNow(studentId, saveBtn || null);
 }
 async function saveModalRemarksNow(studentId, buttonEl) {
     if (!getPermissions(currentUser.role).canViewAllReports) return; // RBAC guard
@@ -3873,6 +3928,7 @@ function buildSummarySection(student, subjectRecords, isALevel, attendanceIndex 
 }
 function buildALevelReportPage(student, term, year, nextBegins, nextEnds, editableComments = true, attendanceIndex = null, feeBalance = null) {
     const subjectRecords = getALevelSubjectRecords(student);
+    const autoComments = buildAutoCommentsFor(student, subjectRecords, true);
     // A subject still awaiting a valid mark contributes no points — it must
     // never be silently counted as an 'E' (1 point) in the term's total.
     const totalPoints = subjectRecords.reduce((sum, r) => sum + (r.gradeInfo.points ?? 0), 0);
@@ -3944,11 +4000,11 @@ function buildALevelReportPage(student, term, year, nextBegins, nextEnds, editab
             <div class="rc-footer">
                 <div class="rc-sign-block">
                     <div class="rc-sign-main">
-                        ${buildCommentRow("CLASS TEACHER'S COMMENT", student.id, term, year, 'classTeacherComment', editableComments)}
+                        ${buildCommentRow("CLASS TEACHER'S COMMENT", student.id, term, year, 'classTeacherComment', editableComments, autoComments.classTeacherComment)}
                         <div class="rc-comment-row">
                             <span class="rc-sign">SIGNATURE:</span><span class="rc-sign-line"></span>
                         </div>
-                        ${buildCommentRow("HEADTEACHER'S COMMENT", student.id, term, year, 'headteacherComment', editableComments)}
+                        ${buildCommentRow("HEADTEACHER'S COMMENT", student.id, term, year, 'headteacherComment', editableComments, autoComments.headteacherComment)}
                         <div class="rc-comment-row">
                             <span class="rc-sign">SIGNATURE:</span><span class="rc-sign-line"></span>
                         </div>
@@ -4180,6 +4236,7 @@ function formatIssuedStamp() {
 }
 function buildOLevelReportPage(student, term, year, nextBegins, nextEnds, editableComments = true, attendanceIndex = null, feeBalance = null) {
     const subjectRecords = getOLevelSubjectRecords(student);
+    const autoComments = buildAutoCommentsFor(student, subjectRecords, false);
 
     // overallAvg/overallIdentifier (and buildSummarySection below) intentionally
     // keep using the untouched `subjectRecords` — i.e. only subjects that
@@ -4310,11 +4367,11 @@ function buildOLevelReportPage(student, term, year, nextBegins, nextEnds, editab
             <div class="rc-footer">
                 <div class="rc-sign-block">
                     <div class="rc-sign-main">
-                        ${buildCommentRow("CLASS TEACHER'S COMMENT", student.id, term, year, 'classTeacherComment', editableComments)}
+                        ${buildCommentRow("CLASS TEACHER'S COMMENT", student.id, term, year, 'classTeacherComment', editableComments, autoComments.classTeacherComment)}
                         <div class="rc-comment-row">
                             <span class="rc-sign">SIGNATURE:</span><span class="rc-sign-line"></span>
                         </div>
-                        ${buildCommentRow("HEADTEACHER'S COMMENT", student.id, term, year, 'headteacherComment', editableComments)}
+                        ${buildCommentRow("HEADTEACHER'S COMMENT", student.id, term, year, 'headteacherComment', editableComments, autoComments.headteacherComment)}
                         <div class="rc-comment-row">
                             <span class="rc-sign">SIGNATURE:</span><span class="rc-sign-line"></span>
                         </div>
